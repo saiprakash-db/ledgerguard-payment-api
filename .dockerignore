@@ -1,0 +1,11 @@
+# Only the application build inputs enter the build context.
+# This excludes .git, .env files, target, test code, reports and local study materials.
+**
+!Dockerfile
+!pom.xml
+!src/
+!src/main/
+!src/main/**
+!docker/
+!docker/flyway/
+!docker/flyway/afterMigrate.sql

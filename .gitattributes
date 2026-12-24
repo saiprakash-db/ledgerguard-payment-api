@@ -1,0 +1,2 @@
+# Keep text files consistent across Windows development and Linux CI and containers.
+* text=auto eol=lf

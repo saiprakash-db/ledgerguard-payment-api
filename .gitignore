@@ -1,0 +1,23 @@
+/target/
+.env
+.env.*
+!.env.example
+/config/local/
+application-local.properties
+application-local.yml
+application-local.yaml
+*.clixml
+.mylogin.cnf
+*.log
+/out/
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Personal study materials live outside this repository.
+LEARNING_NOTES.md
+INTERVIEW_PREPARATION.md
+LedgerGuard-Study-Materials/

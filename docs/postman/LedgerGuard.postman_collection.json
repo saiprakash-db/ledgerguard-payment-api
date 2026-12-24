@@ -1,0 +1,706 @@
+{
+  "info": {
+    "name": "LedgerGuard | Local Payment API",
+    "description": "Run in order against the local demo. The collection creates fresh simulated accounts, submits an INR transfer, reuses its key for replay and conflict, and reads balances, history, and audit events. It contains only demo data. The optional fixture variables are for a separately reserved test run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "senderId",
+      "value": ""
+    },
+    {
+      "key": "receiverId",
+      "value": ""
+    },
+    {
+      "key": "transferKey",
+      "value": ""
+    },
+    {
+      "key": "transferReference",
+      "value": ""
+    },
+    {
+      "key": "transferResponse",
+      "value": ""
+    },
+    {
+      "key": "accountNumberPrefix",
+      "value": ""
+    },
+    {
+      "key": "fixtureLabel",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Returns a correlation UUID\", function () {",
+          "    pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.match(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Check liveness",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/health",
+        "description": "Verify the local HTTP server is responding."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Reports UP\", function () {",
+              "    pm.expect(pm.response.json().status).to.eql(\"UP\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Set up demo accounts",
+      "item": [
+        {
+          "name": "Create sender account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Creates a new simulated INR account and saves its numeric ID for the transfer examples.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountNumber\": \"{{exampleAccountNumber}}\",\n  \"accountHolderName\": \"{{exampleHolderName}}\",\n  \"initialBalance\": 100.00,\n  \"currency\": \"INR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const prefix = pm.variables.get(\"accountNumberPrefix\");",
+                  "const randomDigits = String(Math.floor(Math.random() * 1000000)).padStart(6, \"0\");",
+                  "pm.variables.set(\"exampleAccountNumber\", prefix ? prefix + \"99999996\" : \"8\" + Date.now() + randomDigits);",
+                  "pm.variables.set(\"exampleHolderName\", pm.variables.get(\"fixtureLabel\") || \"Postman Demo Sender\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set(\"senderId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create receiver account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Creates a new simulated INR account and saves its numeric ID for the transfer examples.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountNumber\": \"{{exampleAccountNumber}}\",\n  \"accountHolderName\": \"{{exampleHolderName}}\",\n  \"initialBalance\": 0.00,\n  \"currency\": \"INR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const prefix = pm.variables.get(\"accountNumberPrefix\");",
+                  "const randomDigits = String(Math.floor(Math.random() * 1000000)).padStart(6, \"0\");",
+                  "pm.variables.set(\"exampleAccountNumber\", prefix ? prefix + \"99999997\" : \"8\" + Date.now() + randomDigits);",
+                  "pm.variables.set(\"exampleHolderName\", pm.variables.get(\"fixtureLabel\") || \"Postman Demo Receiver\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set(\"receiverId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Transfer and retry",
+      "item": [
+        {
+          "name": "Send a successful transfer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transferKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transfers",
+            "description": "Creates a new key for this payment and stores the original response.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"senderAccountId\": {{senderId}},\n  \"receiverAccountId\": {{receiverId}},\n  \"amount\": 25.50,\n  \"currency\": \"INR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"transferKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const result = pm.response.json();",
+                  "pm.collectionVariables.set(\"transferReference\", result.reference);",
+                  "pm.collectionVariables.set(\"transferResponse\", pm.response.text());",
+                  "pm.test(\"Transfer was recorded\", function () {",
+                  "    pm.expect(result.status).to.eql(\"SUCCESS\");",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/v1/transfers/\" + result.reference);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay the same transfer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transferKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transfers",
+            "description": "Reuse the original key with the same normalized amount. The original response is replayed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"senderAccountId\": {{senderId}},\n  \"receiverAccountId\": {{receiverId}},\n  \"amount\": 25.5,\n  \"currency\": \"INR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Returns the original transfer response\", function () {",
+                  "    pm.expect(pm.response.json()).to.deep.eql(JSON.parse(pm.collectionVariables.get(\"transferResponse\")));",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/v1/transfers/\" + pm.collectionVariables.get(\"transferReference\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conflict when reusing a key with a different amount",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transferKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transfers",
+            "description": "Reuse the key with a different amount to test conflict handling.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"senderAccountId\": {{senderId}},\n  \"receiverAccountId\": {{receiverId}},\n  \"amount\": 26.50,\n  \"currency\": \"INR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 409\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Returns a key conflict\", function () {",
+                  "    pm.expect(pm.response.json().detail).to.include(\"different transfer request\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject insufficient funds",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transfers",
+            "description": "Use a fresh key and request more than the simulated sender can spend.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"senderAccountId\": {{senderId}},\n  \"receiverAccountId\": {{receiverId}},\n  \"amount\": 200.00,\n  \"currency\": \"INR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 409\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Returns a balance conflict\", function () {",
+                  "    pm.expect(pm.response.json().detail).to.include(\"insufficient funds\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Review account, transfer and audit data",
+      "item": [
+        {
+          "name": "Get sender balance",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts/{{senderId}}/balance",
+            "description": "Checks the sender was debited once during this run."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Sender balance is 74.50 INR\", function () {",
+                  "    pm.expect(pm.response.json().balance).to.eql(74.5);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"INR\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get receiver balance",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts/{{receiverId}}/balance",
+            "description": "Checks the receiver was credited once during this run."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Receiver balance is 25.50 INR\", function () {",
+                  "    pm.expect(pm.response.json().balance).to.eql(25.5);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get sender account details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts/{{senderId}}",
+            "description": "Read the created sender account."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List accounts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Read demo accounts in ID order."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get the successful transfer",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transfers/{{transferReference}}",
+            "description": "Look up the original transfer by the saved reference."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Returns the original reference\", function () {",
+                  "    pm.expect(pm.response.json().reference).to.eql(pm.collectionVariables.get(\"transferReference\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List transfer history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transfers",
+            "description": "List successful transfers and find the payment created by this run."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"History includes the transfer once\", function () {",
+                  "    const reference = pm.collectionVariables.get(\"transferReference\");",
+                  "    pm.expect(pm.response.json().filter(entry => entry.reference === reference)).to.have.lengthOf(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List audit events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/audit-events?page=0&size=20",
+            "description": "Returns a page of recent audit events."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Returns a page\", function () {",
+                  "    pm.expect(pm.response.json().items).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter audit history by transfer",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/audit-events?transferReference={{transferReference}}&page=0&size=20",
+            "description": "View the correlated success, replay, and conflict events for this payment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Includes success, replay and conflict events\", function () {",
+                  "    const types = pm.response.json().items.map(event => event.eventType);",
+                  "    pm.expect(types).to.include.members([\"TRANSFER_COMPLETED\", \"IDEMPOTENCY_REPLAYED\", \"IDEMPOTENCY_CONFLICT\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

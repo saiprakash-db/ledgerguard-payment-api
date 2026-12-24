@@ -1,0 +1,63 @@
+name: ledgerguard-container
+
+services:
+  api:
+    build:
+      context: .
+    image: ledgerguard-api:local
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://db:3306/ledgerguard?sslMode=REQUIRED&connectionTimeZone=UTC"
+      SPRING_DATASOURCE_USERNAME: ledgerguard_app
+      SPRING_DATASOURCE_PASSWORD: "${LEDGERGUARD_DB_APP_PASSWORD:?Set LEDGERGUARD_DB_APP_PASSWORD in .env}"
+      SPRING_FLYWAY_URL: "jdbc:mysql://db:3306/ledgerguard?sslMode=REQUIRED&connectionTimeZone=UTC"
+      SPRING_FLYWAY_USER: ledgerguard_migrator
+      SPRING_FLYWAY_PASSWORD: "${LEDGERGUARD_DB_MIGRATOR_PASSWORD:?Set LEDGERGUARD_DB_MIGRATOR_PASSWORD in .env}"
+      SPRING_FLYWAY_LOCATIONS: "classpath:db/migration,filesystem:/opt/ledgerguard/flyway"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+    ports:
+      - "127.0.0.1:${LEDGERGUARD_API_PORT:-18080}:8080"
+    mem_limit: 640m
+    cpus: 1.5
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ledgerguard
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD: "${LEDGERGUARD_DB_ROOT_PASSWORD:?Set LEDGERGUARD_DB_ROOT_PASSWORD in .env}"
+      LEDGERGUARD_DB_APP_PASSWORD: "${LEDGERGUARD_DB_APP_PASSWORD:?Set LEDGERGUARD_DB_APP_PASSWORD in .env}"
+      LEDGERGUARD_DB_MIGRATOR_PASSWORD: "${LEDGERGUARD_DB_MIGRATOR_PASSWORD:?Set LEDGERGUARD_DB_MIGRATOR_PASSWORD in .env}"
+    command:
+      - --socket=/var/run/mysqld/mysqld.sock
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=20
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/10-ledgerguard-users.sh:/docker-entrypoint-initdb.d/10-ledgerguard-users.sh:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$${LEDGERGUARD_DB_MIGRATOR_PASSWORD}"
+          mysql --protocol=TCP --host=127.0.0.1 --user=ledgerguard_migrator
+          --database=ledgerguard --connect-timeout=3 --batch --skip-column-names
+          --execute="SELECT 1"
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 30s
+    mem_limit: 640m
+    cpus: 1.5
+
+volumes:
+  mysql_data:

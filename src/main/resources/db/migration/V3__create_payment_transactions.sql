@@ -1,0 +1,20 @@
+CREATE TABLE payment_transactions (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    reference VARCHAR(36) NOT NULL,
+    sender_account_id BIGINT NOT NULL,
+    receiver_account_id BIGINT NOT NULL,
+    amount DECIMAL(19, 2) NOT NULL,
+    currency VARCHAR(3) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_payment_transactions_reference UNIQUE (reference),
+    INDEX ix_payment_transactions_sender (sender_account_id),
+    INDEX ix_payment_transactions_receiver (receiver_account_id),
+    CONSTRAINT fk_payment_transactions_sender FOREIGN KEY (sender_account_id) REFERENCES accounts (id),
+    CONSTRAINT fk_payment_transactions_receiver FOREIGN KEY (receiver_account_id) REFERENCES accounts (id),
+    CONSTRAINT ck_payment_transactions_distinct_accounts CHECK (sender_account_id <> receiver_account_id),
+    CONSTRAINT ck_payment_transactions_positive_amount CHECK (amount > 0),
+    CONSTRAINT ck_payment_transactions_inr CHECK (currency = 'INR'),
+    CONSTRAINT ck_payment_transactions_success CHECK (status = 'SUCCESS')
+) ENGINE=InnoDB;

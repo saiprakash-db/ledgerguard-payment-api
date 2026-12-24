@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: ledgerguard
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/ledgerguard
+    hikari:
+      maximum-pool-size: 6
+      minimum-idle: 0
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    clean-disabled: true
+    create-schemas: false
+server:
+  address: 127.0.0.1
+springdoc:
+  paths-to-match: /health,/api/v1/**
+  override-with-generic-response: false
+  swagger-ui:
+    disable-swagger-default-url: true
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
