@@ -141,3 +141,13 @@ The final local portable run measured **95.16% line coverage** (511/537) and **7
 - Failure audits are best effort. The audit trail is append-only for the application account. Database administrators retain control of storage.
 - The health route reports HTTP liveness. Account and transfer lists are unpaginated.
 - The bounded concurrency tests check correctness for the tested workload. Production capacity and latency remain unmeasured.
+
+## Author
+
+**Sai Prakash Lingala**
+
+Artificial Intelligence Graduate | Software & Data Engineering Enthusiast
+
+- [GitHub](https://github.com/saiprakash-db)
+- [LinkedIn](https://www.linkedin.com/in/sai-prakash-lingala/)
+- [Email](mailto:saiprakash15b@gmail.com)
